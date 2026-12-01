@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanji Morphology</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,sans-serif;background:#0d1117;color:#c9d1d9;min-height:100vh}
+.container{max-width:900px;margin:0 auto;padding:40px 20px}
+h1{color:#58a6ff;margin-bottom:8px}
+p.sub{color:#8b949e;margin-bottom:24px}
+.drop{border:2px dashed #30363d;border-radius:12px;padding:30px;text-align:center;color:#8b949e;cursor:pointer;transition:.2s;margin-bottom:20px}
+.drop:hover,.drop.over{border-color:#58a6ff;background:rgba(88,166,255,.05)}
+input[type=file]{display:none}
+.results{margin-top:20px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;overflow:hidden;margin-bottom:16px}
+.card-header{padding:12px 16px;border-bottom:1px solid #30363d;font-weight:600}
+.card-body{padding:16px;display:flex;gap:20px;flex-wrap:wrap}
+.card-body img{width:200px;border-radius:4px;border:1px solid #30363d}
+.card-body .info{font-family:monospace;font-size:13px;line-height:1.8}
+.card-body .info .k{color:#8b949e;display:inline-block;width:140px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid #30363d}
+th{color:#8b949e;font-size:11px;text-transform:uppercase}
+.spinner{display:none;text-align:center;padding:20px}
+.spinner div{width:24px;height:24px;border:3px solid #30363d;border-top-color:#58a6ff;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>郎 Kanji Morphology</h1>
+<p class="sub">Extract print-level morphological features from the kanji 郎</p>
+
+<div class="drop" id="drop" onclick="document.getElementById('f').click()">
+  Drop aligned 1200×1200 images (or click to upload)
+</div>
+<input type="file" id="f" accept="image/*" multiple>
+<div class="spinner" id="spin"><div></div></div>
+
+<div class="results" id="results"></div>
+<div id="compare"></div>
+</div>
+
+<script>
+const drop=document.getElementById('drop'),file=document.getElementById('f');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files.length)upload(e.dataTransfer.files)});
+file.addEventListener('change',e=>{if(e.target.files.length)upload(e.target.files)});
+
+async function upload(files){
+  document.getElementById('spin').style.display='block';
+  document.getElementById('results').innerHTML='';
+  const fd=new FormData();
+  for(const f of files)fd.append('images',f);
+  try{
+    await fetch('/api/upload',{method:'POST',body:fd});
+    await loadResults();
+    await loadCompare();
+  }catch(e){alert('Failed: '+e)}
+  document.getElementById('spin').style.display='none';
+}
+
+async function loadResults(){
+  const r=await fetch('/api/results');
+  const data=await r.json();
+  const el=document.getElementById('results');
+  if(!data.length){el.innerHTML='';return}
+  el.innerHTML='<h2 style="margin-bottom:12px">Analyzed Images</h2>'+data.map(d=>{
+    const hu=(d.hu_moments||[]).slice(0,4).map(h=>h.toFixed(3)).join(', ');
+    return `<div class="card">
+      <div class="card-header">${d.name}</div>
+      <div class="card-body">
+        <div class="info">
+          <span class="k">Hu moments:</span> ${hu}<br>
+          <span class="k">Aspect ratio:</span> ${(d.aspect||0).toFixed(3)}<br>
+          <span class="k">Density:</span> ${(d.density||0).toFixed(3)}<br>
+          <span class="k">Stroke width:</span> ${(d.stroke_width||0).toFixed(1)}px<br>
+          <span class="k">Ink mean:</span> ${(d.ink_mean||0).toFixed(1)}<br>
+          <span class="k">Ink CV:</span> ${(d.ink_cv||0).toFixed(3)}
+        </div>
+      </div>
+    </div>`}).join('');
+}
+
+async function loadCompare(){
+  const r=await fetch('/api/compare');
+  const data=await r.json();
+  const el=document.getElementById('compare');
+  if(!data.pairs||!data.pairs.length){el.innerHTML='';return}
+  el.innerHTML=`<h2 style="margin:20px 0 12px">Pairwise Comparison</h2>
+    <table><thead><tr><th>Image A</th><th>Image B</th><th>Hu Distance</th></tr></thead>
+    <tbody>${data.pairs.map(p=>`<tr><td>${p.a}</td><td>${p.b}</td><td>${p.hu_distance.toFixed(3)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+loadResults();
+loadCompare();
+</script>
+</body>
+</html>
