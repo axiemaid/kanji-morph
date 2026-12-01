@@ -91,8 +91,8 @@ async function loadCompare(){
   const el=document.getElementById('compare');
   if(!data.pairs||!data.pairs.length){el.innerHTML='';return}
   el.innerHTML=`<h2 style="margin:20px 0 12px">Pairwise Comparison</h2>
-    <table><thead><tr><th>Image A</th><th>Image B</th><th>NCC</th><th>Hu Distance</th></tr></thead>
-    <tbody>${data.pairs.map(p=>`<tr><td>${p.a}</td><td>${p.b}</td><td>${p.ncc!==null?p.ncc.toFixed(3):'—'}</td><td>${p.hu_distance.toFixed(3)}</td></tr>`).join('')}</tbody></table>`;
+    <table><thead><tr><th>Image A</th><th>Image B</th><th>NCC</th><th>Best Angle</th><th>Hu Distance</th></tr></thead>
+    <tbody>${data.pairs.map(p=>`<tr><td>${p.a}</td><td>${p.b}</td><td>${p.ncc!==null?p.ncc.toFixed(3):'—'}</td><td>${p.best_angle!==null&&p.best_angle!==undefined?p.best_angle.toFixed(2)+'°':'—'}</td><td>${p.hu_distance.toFixed(3)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 loadResults();

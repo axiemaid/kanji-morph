@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
-Compare all morphology results in output/ — computes NCC + Hu distance.
+Compare all morphology results in output/ — computes NCC (with rotational
+refinement) + Hu distance.
 Called by the server's /api/compare endpoint.
 """
 import json, os, sys
 import numpy as np, cv2
+from morph import best_ncc
 
 OUTPUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), 'output')
 
@@ -33,21 +35,16 @@ for i, a in enumerate(names):
         hu_dist = float(np.sqrt(np.sum((huA - huB)**2))) if len(huA) == len(huB) and len(huA) > 0 else 0.0
 
         ncc = None
+        best_angle = None
         if a in crops and b in crops:
             ca = crops[a]
             cb = crops[b]
-            if ca.shape != cb.shape:
-                h = min(ca.shape[0], cb.shape[0])
-                w = min(ca.shape[1], cb.shape[1])
-                ca = cv2.resize(ca, (w, h))
-                cb = cv2.resize(cb, (w, h))
-            na = (ca - ca.mean()) / (ca.std() + 1e-8)
-            nb = (cb - cb.mean()) / (cb.std() + 1e-8)
-            ncc = float(np.mean(na * nb))
+            ncc, best_angle = best_ncc(ca, cb, angle_range=2.0, angle_step=0.1)
 
         pairs.append({
             'a': a, 'b': b,
             'ncc': round(ncc, 3) if ncc is not None else None,
+            'best_angle': round(best_angle, 2) if best_angle is not None else None,
             'hu_distance': round(hu_dist, 3),
         })
 

@@ -109,6 +109,60 @@ def extract_morphology(aligned_bgr, black_channel=None):
     }
 
 
+def _ncc(a, b):
+    """Single NCC computation between two equal-shaped float arrays."""
+    na = (a - a.mean()) / (a.std() + 1e-8)
+    nb = (b - b.mean()) / (b.std() + 1e-8)
+    return float(np.mean(na * nb))
+
+
+def best_ncc(a, b, angle_range=2.0, angle_step=0.1):
+    """
+    NCC with rotational refinement.
+
+    Rotates image B across -angle_range to +angle_range in angle_step increments,
+    returns the highest NCC found and the best angle.
+
+    Args:
+        a, b: (H, W) float64 grayscale images
+        angle_range: max rotation to try in degrees (±)
+        angle_step: rotation increment in degrees
+
+    Returns:
+        (best_ncc, best_angle)
+    """
+    if a.shape != b.shape:
+        h = min(a.shape[0], b.shape[0])
+        w = min(a.shape[1], b.shape[1])
+        a = cv2.resize(a, (w, h))
+        b = cv2.resize(b, (w, h))
+
+    h, w = b.shape
+    best_val = -2.0
+    best_angle = 0.0
+
+    # Try 0° first (most common case)
+    val = _ncc(a, b)
+    if val > best_val:
+        best_val = val
+        best_angle = 0.0
+
+    # Try rotations
+    angles = np.arange(-angle_range, angle_range + angle_step, angle_step)
+    for angle in angles:
+        if angle == 0.0:
+            continue
+        M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+        b_rot = cv2.warpAffine(b, M, (w, h), flags=cv2.INTER_LINEAR,
+                               borderMode=cv2.BORDER_REPLICATE)
+        val = _ncc(a, b_rot)
+        if val > best_val:
+            best_val = val
+            best_angle = angle
+
+    return best_val, best_angle
+
+
 def compare_morphology(feat_a, feat_b):
     """
     Compare two morphology feature sets.
@@ -118,25 +172,22 @@ def compare_morphology(feat_a, feat_b):
 
     Returns:
         {
-            'ncc': float — normalized cross-correlation of kanji crops (-1 to 1)
+            'ncc': float — best NCC after rotational refinement (-1 to 1)
+            'best_angle': float — rotation that maximized NCC (degrees)
+            'ncc_raw': float — NCC without rotation refinement
             'hu_distance': float — Euclidean distance between Hu moment vectors
             'stroke_width_diff': float
             'density_diff': float
         }
     """
-    # NCC between kanji crops
     a = feat_a['crop']
     b = feat_b['crop']
-    # Resize to match if needed
-    if a.shape != b.shape:
-        h = min(a.shape[0], b.shape[0])
-        w = min(a.shape[1], b.shape[1])
-        a = cv2.resize(a, (w, h))
-        b = cv2.resize(b, (w, h))
 
-    na = (a - a.mean()) / (a.std() + 1e-8)
-    nb = (b - b.mean()) / (b.std() + 1e-8)
-    ncc = float(np.mean(na * nb))
+    # Raw NCC (no rotation)
+    ncc_raw = _ncc(a, b)
+
+    # Best NCC with rotational refinement
+    ncc_best, best_angle = best_ncc(a, b, angle_range=2.0, angle_step=0.1)
 
     # Hu moment distance
     hu_a = np.array(feat_a['hu_moments'])
@@ -144,7 +195,9 @@ def compare_morphology(feat_a, feat_b):
     hu_dist = float(np.sqrt(np.sum((hu_a - hu_b) ** 2)))
 
     return {
-        'ncc': ncc,
+        'ncc': ncc_best,
+        'best_angle': best_angle,
+        'ncc_raw': ncc_raw,
         'hu_distance': hu_dist,
         'stroke_width_diff': abs(feat_a['stroke_width'] - feat_b['stroke_width']),
         'density_diff': abs(feat_a['density'] - feat_b['density']),
